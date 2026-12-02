@@ -28,6 +28,7 @@ import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -332,23 +333,69 @@ class MediaIntegrationTest {
             waitUntil("Playlist is playing") {
                 main { controller.isPlaying && controller.currentMediaItem?.mediaId == "three" }
             }
-            main { controller.pause(); controller.seekTo(10_000) }
+            main { controller.pause(); controller.seekTo(1, 10_000) }
             waitUntil("Playlist is paused at the requested position") {
-                main { !controller.playWhenReady && controller.currentPosition in 9_900L..10_100L }
+                main {
+                    !controller.playWhenReady && controller.currentMediaItemIndex == 1 &&
+                        controller.currentPosition in 9_900L..10_100L
+                }
             }
             val pausedPosition = main { controller.currentPosition }
 
             val playButtonLabel = tapHomePlayButton()
 
             waitUntil("Playback starts again") { main { controller.isPlaying } }
-            assertEquals("three", main { controller.currentMediaItem?.mediaId })
+            assertEquals("one", main { controller.currentMediaItem?.mediaId })
+            assertEquals(1, main { controller.currentMediaItemIndex })
             assertEquals(listOf("three", "one"), main {
                 (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId }
             })
-            assertTrue("Playback retains the paused position", main { controller.currentPosition >= pausedPosition - 100 })
+            assertTrue("Playback retains the paused position", main {
+                controller.currentPosition in (pausedPosition - 100)..(pausedPosition + 2_000)
+            })
             assertEquals("Resume playback", playButtonLabel)
         } finally {
             main { controller.clearMediaItems(); controller.release(); activity.finish() }
+        }
+    }
+
+    @Test fun delayedHomeAlbumDoesNotReplaceCurrentPlaylist() {
+        login()
+        val controller = browser()
+        val activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        try {
+            main { controller.clearMediaItems() }
+            fixture("control?holdAlbum=true")
+            val requests = fixture("stats").optInt("getAlbum")
+            val completed = fixture("stats").optInt("completedAlbum")
+            tapHomePlayButton()
+            waitUntil("Home requested the featured album") { fixture("stats").optInt("getAlbum") > requests }
+
+            val playlist = main { controller.getChildren("playlist:playlist", 0, 100, null) }
+                .get(15, TimeUnit.SECONDS).value!!
+            main { controller.setMediaItem(playlist.first()); controller.prepare(); controller.play() }
+            waitUntil("Playlist is active while the album request is held") {
+                main { controller.isPlaying && controller.currentMediaItem?.mediaId == "three" }
+            }
+            val replaced = CountDownLatch(1)
+            main {
+                controller.addListener(object : Player.Listener {
+                    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                        if (controller.mediaItemCount == 3) replaced.countDown()
+                    }
+                })
+            }
+            fixture("control?holdAlbum=false")
+            waitUntil("The fixture sent the album") { fixture("stats").optInt("completedAlbum") > completed }
+            assertFalse("The delayed album must leave the current playlist in place", replaced.await(2, TimeUnit.SECONDS))
+            assertEquals(listOf("three", "one"), main {
+                (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId }
+            })
+        } finally {
+            try { fixture("control?holdAlbum=false") }
+            finally { main { controller.clearMediaItems(); controller.release(); activity.finish() } }
         }
     }
 

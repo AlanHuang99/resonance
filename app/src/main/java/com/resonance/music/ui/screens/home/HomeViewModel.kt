@@ -90,11 +90,13 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** Fetch an album's tracks and start playing it. */
+    /** Offer the featured album while there is no current track. */
     fun playAlbum(albumId: String) {
         viewModelScope.launch {
             val songs = runCatching { musicRepository.getAlbumDetail(albumId)?.song }.getOrNull().orEmpty()
-            if (songs.isNotEmpty()) playbackManager.playSongs(songs)
+            if (songs.isNotEmpty() && nowPlaying.value.song == null) {
+                playbackManager.playSongs(songs)
+            }
         }
     }
 
