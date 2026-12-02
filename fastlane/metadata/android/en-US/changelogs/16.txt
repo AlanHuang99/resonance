@@ -1,0 +1,1 @@
+Jump back in resumes the current track at its paused position and keeps the playback queue. With an empty queue, the card offers a featured album.

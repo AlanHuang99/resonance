@@ -2,7 +2,12 @@ package com.resonance.music
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -306,6 +311,72 @@ class MediaIntegrationTest {
         } finally {
             main { browser.stop(); browser.release() }
             context.stopService(android.content.Intent(context, PlaybackService::class.java))
+        }
+    }
+
+    @Test fun homeResumesPausedPlaylistAndStillOffersAlbumWithoutQueue() {
+        login()
+        val controller = browser()
+        val activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        try {
+            main { controller.clearMediaItems() }
+            tapHomePlayButton()
+            waitUntil("Home plays the featured album with an empty queue") {
+                main { controller.isPlaying && controller.mediaItemCount == 3 }
+            }
+            val playlist = main { controller.getChildren("playlist:playlist", 0, 100, null) }
+                .get(15, TimeUnit.SECONDS).value!!
+            main { controller.setMediaItem(playlist.first()); controller.prepare(); controller.play() }
+            waitUntil("Playlist is playing") {
+                main { controller.isPlaying && controller.currentMediaItem?.mediaId == "three" }
+            }
+            main { controller.pause(); controller.seekTo(10_000) }
+            waitUntil("Playlist is paused at the requested position") {
+                main { !controller.playWhenReady && controller.currentPosition in 9_900L..10_100L }
+            }
+            val pausedPosition = main { controller.currentPosition }
+
+            val playButtonLabel = tapHomePlayButton()
+
+            waitUntil("Playback starts again") { main { controller.isPlaying } }
+            assertEquals("three", main { controller.currentMediaItem?.mediaId })
+            assertEquals(listOf("three", "one"), main {
+                (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId }
+            })
+            assertTrue("Playback retains the paused position", main { controller.currentPosition >= pausedPosition - 100 })
+            assertEquals("Resume playback", playButtonLabel)
+        } finally {
+            main { controller.clearMediaItems(); controller.release(); activity.finish() }
+        }
+    }
+
+    private fun tapHomePlayButton(): String {
+        var button: Pair<String, Rect>? = null
+        waitUntil("Home play button is visible") {
+            button = instrumentation.uiAutomation.rootInActiveWindow?.let(::topmostPlayButton)
+            button != null
+        }
+        val (label, bounds) = checkNotNull(button)
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action, bounds.exactCenterX(), bounds.exactCenterY(), 0
+            )
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+        return label
+    }
+
+    private fun topmostPlayButton(node: AccessibilityNodeInfo): Pair<String, Rect>? {
+        val label = node.contentDescription?.toString()
+        val ownButton = if (node.isVisibleToUser && (label == "Play" || label == "Resume playback")) {
+            label to Rect().apply(node::getBoundsInScreen)
+        } else null
+        return (0 until node.childCount).fold(ownButton) { topmost, index ->
+            val candidate = node.getChild(index)?.let(::topmostPlayButton)
+            if (candidate != null && (topmost == null || candidate.second.top < topmost.second.top)) candidate else topmost
         }
     }
 

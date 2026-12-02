@@ -22,7 +22,7 @@ data class HomeUiState(
     val randomAlbums: List<AlbumItem> = emptyList(),
     val error: String? = null
 ) {
-    // First album with art — used for the "jump back in" hero.
+    // First album with art, used when there is no current track.
     val featured: AlbumItem?
         get() = (recentAlbums + newestAlbums).firstOrNull { it.coverArt != null }
             ?: recentAlbums.firstOrNull()
@@ -37,6 +37,7 @@ class HomeViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    val nowPlaying = playbackManager.nowPlaying
 
     fun loadHome() {
         if (_uiState.value.isLoading) return
@@ -96,6 +97,8 @@ class HomeViewModel @Inject constructor(
             if (songs.isNotEmpty()) playbackManager.playSongs(songs)
         }
     }
+
+    fun resumePlayback() = playbackManager.resumePlayback()
 
     fun getCoverArtUrl(coverArtId: String, size: Int = 320): String? =
         musicRepository.getCoverArtUrl(coverArtId, size)

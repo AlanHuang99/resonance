@@ -31,6 +31,7 @@ An open-source Android client for [Navidrome](https://www.navidrome.org/) and ot
 - Stream your library from any Subsonic or Navidrome server
 - Browse by artist, album, and genre, and search across the library
 - Playback controls: play, pause, skip, seek, shuffle, and repeat
+- Resume the current track and queue from Home's **Jump back in** card
 - An editable play queue: play next, add to queue, reorder, and swipe to remove
 - Download songs, albums, playlists, and artists in their original format to `Music/Resonance/Artist/Album`
 - Play saved music inside Resonance, with a Downloads library, progress, retry, and removal controls
