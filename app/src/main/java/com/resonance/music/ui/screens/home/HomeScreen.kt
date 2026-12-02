@@ -37,9 +37,12 @@ import com.resonance.music.ui.components.SlimTopBar
 fun HomeScreen(
     onAlbumClick: (String) -> Unit,
     onSeeAllClick: () -> Unit,
+    onPlayerClick: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val nowPlaying by viewModel.nowPlaying.collectAsState()
+    val currentSong = nowPlaying.song
     // Stable reference — avoids new lambda allocation on every recomposition
     val coverArtUrlBuilder = remember<(String) -> String?> { { viewModel.getCoverArtUrl(it) } }
 
@@ -61,12 +64,12 @@ fun HomeScreen(
         }
     ) { padding ->
         when {
-            uiState.isLoading -> Box(
+            uiState.isLoading && currentSong == null -> Box(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center
             ) { CircularProgressIndicator() }
 
-            uiState.error != null -> ErrorState(
+            uiState.error != null && currentSong == null -> ErrorState(
                 error = uiState.error,
                 onRetry = { viewModel.loadHome() },
                 modifier = Modifier.fillMaxSize().padding(padding)
@@ -90,12 +93,25 @@ fun HomeScreen(
                     )
                 }
 
-                uiState.featured?.let { featured ->
+                if (currentSong != null) {
                     item(key = "hero") {
                         HeroCard(
-                            album = featured,
+                            title = currentSong.title,
+                            artist = currentSong.artist,
+                            coverArtUrl = currentSong.coverArt?.let { viewModel.getCoverArtUrl(it, 600) },
+                            onOpen = onPlayerClick,
+                            playLabel = "Resume playback",
+                            onPlay = if (nowPlaying.isPlaying) null else viewModel::resumePlayback
+                        )
+                    }
+                } else uiState.featured?.let { featured ->
+                    item(key = "hero") {
+                        HeroCard(
+                            title = featured.name,
+                            artist = featured.artist,
                             coverArtUrl = featured.coverArt?.let { viewModel.getCoverArtUrl(it, 600) },
                             onOpen = { onAlbumClick(featured.id) },
+                            playLabel = "Play",
                             onPlay = { viewModel.playAlbum(featured.id) }
                         )
                     }
@@ -171,10 +187,12 @@ private fun LazyListScope.albumShelf(
 
 @Composable
 private fun HeroCard(
-    album: AlbumItem,
+    title: String,
+    artist: String?,
     coverArtUrl: String?,
     onOpen: () -> Unit,
-    onPlay: () -> Unit
+    playLabel: String,
+    onPlay: (() -> Unit)?
 ) {
     Box(
         modifier = Modifier
@@ -188,7 +206,7 @@ private fun HeroCard(
         if (coverArtUrl != null) {
             AsyncImage(
                 model = coverArtUrl,
-                contentDescription = album.name,
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -217,13 +235,13 @@ private fun HeroCard(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = album.name,
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            album.artist?.let {
+            artist?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -233,16 +251,18 @@ private fun HeroCard(
                 )
             }
         }
-        FloatingActionButton(
-            onClick = onPlay,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .size(52.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "Play", modifier = Modifier.size(28.dp))
+        if (onPlay != null) {
+            FloatingActionButton(
+                onClick = onPlay,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .size(52.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = playLabel, modifier = Modifier.size(28.dp))
+            }
         }
     }
 }

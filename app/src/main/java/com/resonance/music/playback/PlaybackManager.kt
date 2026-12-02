@@ -255,6 +255,13 @@ class PlaybackManager @Inject constructor(
         Util.handlePlayPauseButtonAction(c)
     }
 
+    fun resumePlayback() {
+        val c = controller ?: return
+        if (c.currentMediaItem != null && Util.shouldShowPlayButton(c)) {
+            Util.handlePlayButtonAction(c)
+        }
+    }
+
     fun next() {
         controller?.takeIf { it.hasNextMediaItem() }?.seekToNextMediaItem()
     }

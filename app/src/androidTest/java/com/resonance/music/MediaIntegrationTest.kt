@@ -2,7 +2,12 @@ package com.resonance.music
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -23,6 +28,7 @@ import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -306,6 +312,118 @@ class MediaIntegrationTest {
         } finally {
             main { browser.stop(); browser.release() }
             context.stopService(android.content.Intent(context, PlaybackService::class.java))
+        }
+    }
+
+    @Test fun homeResumesPausedPlaylistAndStillOffersAlbumWithoutQueue() {
+        login()
+        val controller = browser()
+        val activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        try {
+            main { controller.clearMediaItems() }
+            tapHomePlayButton()
+            waitUntil("Home plays the featured album with an empty queue") {
+                main { controller.isPlaying && controller.mediaItemCount == 3 }
+            }
+            val playlist = main { controller.getChildren("playlist:playlist", 0, 100, null) }
+                .get(15, TimeUnit.SECONDS).value!!
+            main { controller.setMediaItem(playlist.first()); controller.prepare(); controller.play() }
+            waitUntil("Playlist is playing") {
+                main { controller.isPlaying && controller.currentMediaItem?.mediaId == "three" }
+            }
+            main { controller.pause(); controller.seekTo(1, 10_000) }
+            waitUntil("Playlist is paused at the requested position") {
+                main {
+                    !controller.playWhenReady && controller.currentMediaItemIndex == 1 &&
+                        controller.currentPosition in 9_900L..10_100L
+                }
+            }
+            val pausedPosition = main { controller.currentPosition }
+
+            val playButtonLabel = tapHomePlayButton()
+
+            waitUntil("Playback starts again") { main { controller.isPlaying } }
+            assertEquals("one", main { controller.currentMediaItem?.mediaId })
+            assertEquals(1, main { controller.currentMediaItemIndex })
+            assertEquals(listOf("three", "one"), main {
+                (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId }
+            })
+            assertTrue("Playback retains the paused position", main {
+                controller.currentPosition in (pausedPosition - 100)..(pausedPosition + 2_000)
+            })
+            assertEquals("Resume playback", playButtonLabel)
+        } finally {
+            main { controller.clearMediaItems(); controller.release(); activity.finish() }
+        }
+    }
+
+    @Test fun delayedHomeAlbumDoesNotReplaceCurrentPlaylist() {
+        login()
+        val controller = browser()
+        val activity = instrumentation.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        try {
+            main { controller.clearMediaItems() }
+            fixture("control?holdAlbum=true")
+            val requests = fixture("stats").optInt("getAlbum")
+            val completed = fixture("stats").optInt("completedAlbum")
+            tapHomePlayButton()
+            waitUntil("Home requested the featured album") { fixture("stats").optInt("getAlbum") > requests }
+
+            val playlist = main { controller.getChildren("playlist:playlist", 0, 100, null) }
+                .get(15, TimeUnit.SECONDS).value!!
+            main { controller.setMediaItem(playlist.first()); controller.prepare(); controller.play() }
+            waitUntil("Playlist is active while the album request is held") {
+                main { controller.isPlaying && controller.currentMediaItem?.mediaId == "three" }
+            }
+            val replaced = CountDownLatch(1)
+            main {
+                controller.addListener(object : Player.Listener {
+                    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                        if (controller.mediaItemCount == 3) replaced.countDown()
+                    }
+                })
+            }
+            fixture("control?holdAlbum=false")
+            waitUntil("The fixture sent the album") { fixture("stats").optInt("completedAlbum") > completed }
+            assertFalse("The delayed album must leave the current playlist in place", replaced.await(2, TimeUnit.SECONDS))
+            assertEquals(listOf("three", "one"), main {
+                (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId }
+            })
+        } finally {
+            try { fixture("control?holdAlbum=false") }
+            finally { main { controller.clearMediaItems(); controller.release(); activity.finish() } }
+        }
+    }
+
+    private fun tapHomePlayButton(): String {
+        var button: Pair<String, Rect>? = null
+        waitUntil("Home play button is visible") {
+            button = instrumentation.uiAutomation.rootInActiveWindow?.let(::topmostPlayButton)
+            button != null
+        }
+        val (label, bounds) = checkNotNull(button)
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action, bounds.exactCenterX(), bounds.exactCenterY(), 0
+            )
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+        return label
+    }
+
+    private fun topmostPlayButton(node: AccessibilityNodeInfo): Pair<String, Rect>? {
+        val label = node.contentDescription?.toString()
+        val ownButton = if (node.isVisibleToUser && (label == "Play" || label == "Resume playback")) {
+            label to Rect().apply(node::getBoundsInScreen)
+        } else null
+        return (0 until node.childCount).fold(ownButton) { topmost, index ->
+            val candidate = node.getChild(index)?.let(::topmostPlayButton)
+            if (candidate != null && (topmost == null || candidate.second.top < topmost.second.top)) candidate else topmost
         }
     }
 

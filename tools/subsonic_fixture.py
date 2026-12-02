@@ -33,6 +33,8 @@ def main():
     release_search.set()
     release_lyrics = threading.Event()
     release_lyrics.set()
+    release_album = threading.Event()
+    release_album.set()
     failing_art = set()
     lyrics_mode = "empty"
     songs = [dict(id=id_, title=title, album="Device Test Album", albumId="album", artist="Resonance Test", artistId="artist", track=i + 1, coverArt="cover", suffix="flac", contentType="audio/flac", duration=65, size=(args.assets / "tone.flac").stat().st_size) for i, (id_, title) in enumerate((("one", "First Light"), ("two", "Second Wave"), ("three", "Third Horizon")))]
@@ -66,6 +68,10 @@ def main():
                     release_search.clear()
                 if params.get("holdSearch") == ["false"]:
                     release_search.set()
+                if params.get("holdAlbum") == ["true"]:
+                    release_album.clear()
+                if params.get("holdAlbum") == ["false"]:
+                    release_album.set()
                 if "failArt" in params:
                     failing_art.add(params["failArt"][0])
                 if "restoreArt" in params:
@@ -130,6 +136,7 @@ def main():
             elif endpoint == "getAlbumList2":
                 payload = {"albumList2": {"album": [album] if int(params.get("offset", [0])[0]) == 0 else []}}
             elif endpoint == "getAlbum":
+                release_album.wait(timeout=20)
                 payload = {"album": dict(album, song=tracks)}
             elif endpoint == "getSong":
                 payload = {"song": dict(tracks[0], id="slow") if identifier == "slow" else next((s for s in tracks if s["id"] == identifier), None)}
@@ -149,6 +156,9 @@ def main():
             elif endpoint == "unstar":
                 starred.discard(identifier)
             self.send_json({"subsonic-response": dict(status="ok", version="1.16.1", **payload)})
+            if endpoint == "getAlbum":
+                with lock:
+                    counts["completedAlbum"] += 1
 
         def send_json(self, value):
             data = json.dumps(value).encode()

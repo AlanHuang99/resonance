@@ -2,6 +2,12 @@
 
 All notable changes to Resonance will be documented in this file.
 
+## [0.8.4] - 2026-12-01
+
+### Fixed
+
+- Resume the current song, position, and queue from Home's Jump back in card. The card offers a featured album when the queue is empty.
+
 ## [0.8.3] - 2026-11-09
 
 ### Fixed

@@ -35,6 +35,8 @@ adb -s 5ea17b71 shell am instrument -w -e class 'com.resonance.music.MediaIntegr
 
 The tests check completed transfers, local playback URIs, saved and streamed artwork, duplicate requests, denied downloads, missing-file recovery, account isolation, favorites sync, modern and legacy browsing, search, album and playlist queues, transport controls, and shared favorite/repeat state. The artwork provider also rejects writes, unpublished paths, and requests from a previous account. Delayed playback, browse, and voice-search requests are rejected after logout/login; a failed artwork fetch can be retried without downloading audio again.
 
+Run `MediaIntegrationTest#homeResumesPausedPlaylistAndStillOffersAlbumWithoutQueue` and `MediaIntegrationTest#delayedHomeAlbumDoesNotReplaceCurrentPlaylist` with the fixture connected. They check that Home starts the featured album with an empty queue, resumes a paused playlist in place, and leaves an active playlist alone when a delayed album response arrives.
+
 After preparing downloads, disconnect the fixture and restart the app process before testing offline playback:
 
 ```bash
