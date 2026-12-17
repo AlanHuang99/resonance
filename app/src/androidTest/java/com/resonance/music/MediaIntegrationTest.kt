@@ -150,7 +150,9 @@ class MediaIntegrationTest {
         val removed = offline.tracks.value.first { it.record.song.id == "two" }
         context.getSystemService(android.app.DownloadManager::class.java).remove(removed.record.downloadId)
         offline.refresh()
-        assertEquals(OfflineStatus.FAILED, offline.tracks.value.first { it.record.song.id == "two" }.status)
+        val missing = offline.tracks.value.first { it.record.song.id == "two" }
+        assertEquals(OfflineStatus.FAILED, missing.status)
+        assertEquals("Download file is unavailable. Tap retry.", missing.record.error)
         assertNull(offline.localUri("two"))
         assertEquals(1, dependencies.downloader().queue(listOf(removed.record.song)))
         waitUntil("Missing file can be downloaded again") {
@@ -192,6 +194,31 @@ class MediaIntegrationTest {
         } finally {
             main { browser.stop(); browser.release() }
             context.stopService(android.content.Intent(context, PlaybackService::class.java))
+        }
+    }
+
+    @Test fun downloadShowsTheServerRejectionAfterPreflight() = runBlocking {
+        check(context.packageName.endsWith(".debug"))
+        val auth = dependencies.auth()
+        val offline = dependencies.offline()
+        val original = auth.getCachedCredentials()
+        try {
+            auth.saveCredentials("http://127.0.0.1:8765", "$fixtureUsername-transfer", "fixture-only")
+            val song = dependencies.music().getAlbumDetail("album")!!.song!!.first()
+                .copy(id = "transfer-denied", title = "Transfer denied")
+            assertEquals(1, dependencies.downloader().queue(listOf(song)))
+            waitUntil("Android reports the transfer failed after preflight") {
+                runBlocking { offline.refresh() }
+                offline.tracks.value.any { it.record.song.id == song.id && it.status == OfflineStatus.FAILED }
+            }
+            val failed = offline.tracks.value.single { it.record.song.id == song.id }
+            assertTrue("A successful preflight handed this transfer to Android", failed.record.downloadId >= 0)
+            assertEquals("Server refused the download (HTTP 403).", failed.record.error)
+        } finally {
+            offline.refresh()
+            offline.tracks.value.toList().forEach { offline.remove(it) }
+            if (original == null) auth.logout()
+            else auth.saveCredentials(original.serverUrl, original.username, original.password)
         }
     }
 

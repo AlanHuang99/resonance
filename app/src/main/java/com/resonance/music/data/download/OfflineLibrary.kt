@@ -141,12 +141,15 @@ class OfflineLibrary @Inject constructor(
                         context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize != 0L } == true
                     }.getOrDefault(false)
                     if (exists) return OfflineTrack(record, OfflineStatus.READY, bytes, total, uri)
-                } else if (status != DownloadManager.STATUS_FAILED) {
+                } else if (status == DownloadManager.STATUS_FAILED) {
+                    val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                    return OfflineTrack(record.copy(error = downloadFailureMessage(reason)), OfflineStatus.FAILED)
+                } else {
                     return OfflineTrack(record, OfflineStatus.DOWNLOADING, bytes, total)
                 }
             }
         }
-        return OfflineTrack(record.copy(error = "Download failed or file was removed. Tap retry."), OfflineStatus.FAILED)
+        return OfflineTrack(record.copy(error = "Download file is unavailable. Tap retry."), OfflineStatus.FAILED)
     }
 
     fun localUri(songId: String): Uri? {
@@ -184,4 +187,18 @@ class OfflineLibrary @Inject constructor(
         preferences.edit().putBoolean("favorites_$account", enabled).apply()
         _syncFavorites.value = enabled
     }
+}
+
+private fun downloadFailureMessage(reason: Int): String = when (reason) {
+    in 400..499 -> "Server refused the download (HTTP $reason)."
+    in 500..599 -> "Server failed to send the download (HTTP $reason)."
+    DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough space for the download."
+    DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Download storage is unavailable."
+    DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "A file already exists at the download location."
+    DownloadManager.ERROR_FILE_ERROR -> "Android could not write the download."
+    DownloadManager.ERROR_CANNOT_RESUME -> "Android could not resume this download. Tap retry."
+    DownloadManager.ERROR_HTTP_DATA_ERROR -> "Android could not read the download response."
+    DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "The download followed too many redirects."
+    DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "Android received an unsupported HTTP response."
+    else -> "Android could not complete the download (code $reason)."
 }
