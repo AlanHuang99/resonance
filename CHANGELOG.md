@@ -2,6 +2,12 @@
 
 All notable changes to Resonance will be documented in this file.
 
+## [0.8.5] - 2026-12-17
+
+### Fixed
+
+- Show why Android could not complete a download, including server and storage errors. Show a separate message when the downloaded file is unavailable.
+
 ## [0.8.4] - 2026-12-01
 
 ### Fixed
