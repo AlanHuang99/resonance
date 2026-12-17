@@ -202,10 +202,12 @@ class MediaIntegrationTest {
         val auth = dependencies.auth()
         val offline = dependencies.offline()
         val original = auth.getCachedCredentials()
+        val songId = "transfer-denied"
+        auth.saveCredentials("http://127.0.0.1:8765", "$fixtureUsername-transfer", "fixture-only")
+        val fixtureAccount = offline.account()
         try {
-            auth.saveCredentials("http://127.0.0.1:8765", "$fixtureUsername-transfer", "fixture-only")
             val song = dependencies.music().getAlbumDetail("album")!!.song!!.first()
-                .copy(id = "transfer-denied", title = "Transfer denied")
+                .copy(id = songId, title = "Transfer denied")
             assertEquals(1, dependencies.downloader().queue(listOf(song)))
             waitUntil("Android reports the transfer failed after preflight") {
                 runBlocking { offline.refresh() }
@@ -215,10 +217,14 @@ class MediaIntegrationTest {
             assertTrue("A successful preflight handed this transfer to Android", failed.record.downloadId >= 0)
             assertEquals("Server refused the download (HTTP 403).", failed.record.error)
         } finally {
-            offline.refresh()
-            offline.tracks.value.toList().forEach { offline.remove(it) }
-            if (original == null) auth.logout()
-            else auth.saveCredentials(original.serverUrl, original.username, original.password)
+            try {
+                offline.refresh()
+                offline.tracks.value.firstOrNull { it.record.account == fixtureAccount && it.record.song.id == songId }
+                    ?.let { offline.remove(it) }
+            } finally {
+                if (original == null) auth.logout()
+                else auth.saveCredentials(original.serverUrl, original.username, original.password)
+            }
         }
     }
 
