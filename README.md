@@ -53,6 +53,8 @@ Open a song's three-dot menu and tap **Download**, or use the download button on
 
 Open **Downloads** to play or shuffle saved songs without a connection, check progress, retry failures, or remove saved copies. Playback uses a downloaded copy whenever one is available. Downloads and artwork are kept separately for each server account. Your server account must allow downloads.
 
+Failed transfers show the server or storage error when Android provides it. Use **Retry** to download the song again.
+
 Enable **Download favorite songs** in Downloads to sync favorite tracks over unmetered Wi-Fi. Background sync is scheduled every six hours and runs when Android's network and background-work conditions permit. Turning it off keeps existing files. Previous single-song exports become available in the offline library when you request their download again.
 
 ## Android Auto and system controls

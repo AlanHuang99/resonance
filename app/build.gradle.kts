@@ -16,8 +16,8 @@ android {
         applicationId = "com.resonance.music"
         minSdk = 31
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.8.4"
+        versionCode = 17
+        versionName = "0.8.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

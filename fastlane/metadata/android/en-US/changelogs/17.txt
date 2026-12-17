@@ -1,0 +1,1 @@
+Downloads now show more specific messages for failed transfers and missing files.

@@ -89,6 +89,9 @@ def main():
                     return
                 if identifier == "denied":
                     return self.send_json({"subsonic-response": {"status": "failed", "error": {"code": 50, "message": "Download denied"}}})
+                if endpoint == "download" and identifier == "transfer-denied" and self.headers.get("Range") != "bytes=0-0":
+                    self.send_error(403)
+                    return
                 path = args.assets / ("cover.png" if endpoint == "getCoverArt" else "tone.flac")
                 data = path.read_bytes()
                 start, end = 0, len(data) - 1
